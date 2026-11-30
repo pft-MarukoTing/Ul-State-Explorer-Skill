@@ -22,6 +22,17 @@
  * The "States" pill can be dragged anywhere (mouse or touch). Its position is kept per
  * site in localStorage; "Reset position" in the panel header puts it back in the bottom-right corner.
  *
+ * Minimize: the panel header's "\u2013" hides the panel but keeps the current state on
+ * screen; the pill shows the state's ID and brings the panel back. "\u00d7" closes the
+ * panel and returns to the default. Alt+Shift+S opens / minimizes.
+ *
+ * showToggle: false keeps the pill hidden while the panel is closed (not minimized); the
+ * host then opens the panel with its own trigger (a hidden gesture, ?states in the URL)
+ * or Alt+Shift+S.
+ *
+ * Real context: ctx.reveal(target) scrolls the control or region a state is about into
+ * view, so each state is seen where a user would meet it (see web-workflow.md B4).
+ *
  * Isolation: init() refuses to mount when
  *   - <html data-env="production">, or
  *   - window.__STATE_EXPLORER_DISABLED__ === true, or
@@ -46,6 +57,7 @@
   let host = null;
   let root = null;
   let isOpen = false;
+  let isMin = false;
   let activeId = null;
   let activeVariant = null;
   let cleanups = [];
@@ -108,6 +120,19 @@
         el.classList.add(cls);
         cleanups.push(() => el.classList.remove(cls));
       },
+      /**
+       * Scroll the element (or the first match of a selector) into view, centred, through
+       * every scrolling ancestor, and wait for the scroll to settle. Use it before acting
+       * on a control and after the state's result appears, so the state is seen in the
+       * place a user would meet it. Resolves to the element, or null when none matched.
+       */
+      async reveal(target, options) {
+        const el = typeof target === 'string' ? document.querySelector(target) : target;
+        if (!el) return null;
+        el.scrollIntoView(Object.assign({ block: 'center', inline: 'nearest', behavior: 'smooth' }, options));
+        await new Promise((r) => setTimeout(r, 400));
+        return el;
+      },
       /** Show a note in the panel (e.g. "Resize the window below 600px"). */
       note(text) { noteText = text; renderDetail(); },
       /** Query inside the product document. */
@@ -154,10 +179,14 @@
     return applying;
   }
 
-  function open() { isOpen = true; render(); focusFirst(); }
+  function open() { isOpen = true; isMin = false; render(); focusFirst(); }
+
+  /** Hides the panel but keeps the current state; the pill brings it back. */
+  function minimize() { isOpen = false; isMin = true; render(); }
 
   function close() {
     isOpen = false;
+    isMin = false;
     applying = applying.then(async () => {
       await backToDefault();
       activeId = null;
@@ -252,7 +281,8 @@
         el('div', { class: 'head-actions' }, [
           pos ? el('button', { class: 'reset-pos', title: 'Move the States button back to the bottom-right corner',
             onclick: () => { pos = null; savePos(); render(); }, text: 'Reset position' }) : null,
-          el('button', { class: 'x', 'aria-label': 'Close State Explorer and return to normal mode', onclick: close, text: '\u00d7' }),
+          el('button', { class: 'x', 'aria-label': 'Minimize State Explorer and keep this state', title: 'Minimize (keeps this state)', onclick: minimize, text: '\u2013' }),
+          el('button', { class: 'x', 'aria-label': 'Close State Explorer and return to normal mode', title: 'Close (back to the default)', onclick: close, text: '\u00d7' }),
         ]),
       ]));
       const search = el('input', {
@@ -301,19 +331,20 @@
     }
 
     const active = opts.states.find((s) => s.id === activeId);
+    if (!isOpen && !isMin && opts.showToggle === false) { root.appendChild(wrap); renderDetail(); return; }
     wrap.appendChild(el('button', {
-      class: 'toggle', 'aria-pressed': isOpen ? 'true' : 'false',
+      class: 'toggle', 'aria-pressed': isOpen || (isMin && active) ? 'true' : 'false',
       'aria-label': isOpen ? 'Close State Explorer' : 'Open State Explorer',
       title: 'State Explorer (Alt+Shift+S) \u00b7 drag to move',
       onclick: () => {
         if (suppressClick) { suppressClick = false; return; }
-        isOpen ? close() : open();
+        isOpen ? minimize() : open();
       },
       onpointerdown: startDrag,
     }, [
       el('span', { class: 'dot' }),
       el('span', { text: 'States' }),
-      isOpen && active ? el('span', { class: 'active-chip', text: active.id }) : null,
+      (isOpen || isMin) && active ? el('span', { class: 'active-chip', text: active.id }) : null,
     ]));
     root.appendChild(wrap);
     placeWrap();
@@ -422,7 +453,7 @@
   }
 
   function onKey(e) {
-    if (e.altKey && e.shiftKey && (e.code === 'KeyS')) { e.preventDefault(); isOpen ? close() : open(); }
+    if (e.altKey && e.shiftKey && (e.code === 'KeyS')) { e.preventDefault(); isOpen ? minimize() : open(); }
     else if (e.key === 'Escape' && isOpen && e.composedPath().includes(host)) { close(); }
   }
 
@@ -449,7 +480,7 @@
       render();
       return true;
     },
-    open, close, select,
+    open, close, minimize, select,
     get activeId() { return activeId; },
     get activeVariant() { return activeVariant; },
     destroy() {

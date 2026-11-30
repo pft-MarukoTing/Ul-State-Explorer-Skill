@@ -147,6 +147,7 @@ Before reporting, check:
 - [ ] Only existing tokens/components used, or `NEW` items flagged and confirmed by the user.
 - [ ] Audit of changed nodes: no raw opacity/colour where a state variant or token exists; list every remaining raw value and `NEW` item in the report.
 - [ ] Names follow the convention of the mode.
+- [ ] Mode B: every state simulates the real context — reached through the user's path, trigger and changed region revealed, checked at desktop and phone sizes with the panel minimized (web-workflow.md B4.5, B6.3).
 - [ ] Mode B: explorer cannot load in production (see isolation rules).
 
 If no Design System Map existed, offer to write one from this run's findings and answers (`references/design-system-map.md`), saved where the team will find it next time.
