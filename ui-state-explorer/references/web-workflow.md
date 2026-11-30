@@ -48,6 +48,11 @@ Interaction states (hover/focus/active) can't be forced by script. Implement the
 2. Create `<project>/state-explorer/states.js` from `states.example.js`: one entry per built checklist item, same ID, name, trigger, expected UI, priority and confirmation text as the checklist.
 3. `reset()` must restore the exact default, including side effects the app runs on its own when state changes (e.g. auto-switching to a History tab when the newest job changes) — re-apply those defaults after the app settles. Check by selecting each state and then the default: prefer the app's own reset; otherwise snapshot the initial state object when `states.js` loads and restore it. Use `location.reload()` only as a last resort.
 4. Each `apply(ctx)` sets state through the seam and may use `ctx.mockFetch / ctx.stub / ctx.addClass / ctx.onCleanup` — all automatically undone when leaving the state. Never write fixtures to `localStorage`, cookies or a real backend.
+5. **Simulate the real context.** A state is only useful if the reviewer sees it where a user would meet it, with its cause on screen. Each `apply(ctx)` follows the user's real path to the state, not a shortcut behind the UI:
+   - Get to the surface first: open the tab, panel, sheet or phone tool where the user would trigger it (on a phone layout, the same panel the phone user opens — the Whiten button lives in the whitening panel, not the tool row).
+   - Bring the trigger into view before acting on it: `await ctx.reveal(selector)` scrolls the control into the centre through every scrolling ancestor (a settings list, a horizontal tool row), then act on the real control.
+   - End on the region that changed: reveal the result, the error, the disabled control or the toast, so the state and the reason for it are visible together. A state where everything looks dimmed but nothing says why is a bug in the state, not in the reviewer.
+   - Pick realistic data: the example a user would pick, a value a user would set (not 0 or 100 unless that is the state).
 
 Explorer behavior (provided by the runtime, don't rebuild it):
 - Toggle button ("States"), bottom-right by default, keyboard shortcut Alt+Shift+S. Reviewers can drag it anywhere (mouse or touch) when it covers product UI; the position is remembered per site and "Reset position" in the panel header puts it back. The panel opens toward the middle of the screen from wherever the button sits.
@@ -55,7 +60,9 @@ Explorer behavior (provided by the runtime, don't rebuild it):
 - Selecting a state runs cleanup + `reset()` first, so states never stack.
 - States with `variants` show an A/B switch in the detail area; `apply(ctx)` reads `ctx.variant`, and `<html data-ui-variant>` is set for CSS or screenshots.
 - A state that renders exactly like the default (e.g. an empty section that is hidden until first use) is not its own entry — switching to it shows no change. List it in `defaultCovers: [{ id, name }]`; DEF-00's detail shows it, and the checklist marks it `Covered by default`. A state with variants is never covered this way, since one of its variants differs.
-- `DEF-00` returns to the original happy path; closing the panel (×, toggle, Esc) resets and returns to normal use.
+- `DEF-00` returns to the original happy path; closing the panel (×, Esc) resets and returns to normal use.
+- "–" in the panel header minimizes: the panel hides but the state stays on screen, and the pill shows the state's ID; clicking the pill (or Alt+Shift+S) brings the panel back. Reviewers use it to inspect, scroll and resize without the panel in the way.
+- `showToggle: false` hides the pill while the panel is closed, for prototypes where nothing may show by default; the host then opens it with its own trigger (a hidden gesture, `?states` in the URL) or Alt+Shift+S.
 - Rendered in Shadow DOM, highest z-index; doesn't change product styles or focus order when closed.
 
 ## B5. Isolation from production
@@ -85,9 +92,10 @@ The explorer and `states.js` are dev/prototype tooling. Apply **all** that fit t
 
 1. Explorer closed: run the original happy path end to end; compare with the B1 screenshot; console has no errors.
 2. Open the explorer, click through **every** state: correct UI appears, nothing from the previous state remains, no console errors. Screenshot each P0 state.
-3. Return to `DEF-00` and close the panel: page identical to default and fully usable.
-4. Isolation check: with `data-env="production"` on `<html>` (or a production build) the toggle doesn't appear. For bundled projects run the production build and grep the output for `StateExplorer`.
-5. Update the checklist Status column, then report: run command / file paths, counts, screenshots of key states, open questions, items not built.
+3. Real context: minimize the panel on each state and check, at desktop and phone sizes, that the screen shows the state in the place a user would meet it — the right panel or tab open, the trigger and the changed region in view, and the reason for the state visible. Fix the state's `apply` (reveal, open the panel) when it is not.
+4. Return to `DEF-00` and close the panel: page identical to default and fully usable.
+5. Isolation check: with `data-env="production"` on `<html>` (or a production build) the toggle doesn't appear. For bundled projects run the production build and grep the output for `StateExplorer`.
+6. Update the checklist Status column, then report: run command / file paths, counts, screenshots of key states, open questions, items not built.
 
 ## Figma input → web output
 
